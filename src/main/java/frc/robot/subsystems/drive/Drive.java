@@ -10,15 +10,10 @@ package frc.robot.subsystems.drive;
 import static org.wpilib.units.Units.*;
 
 import com.ctre.phoenix6.CANBus;
-import com.pathplanner.lib.auto.AutoBuilder;
-import com.pathplanner.lib.config.ModuleConfig;
-import com.pathplanner.lib.config.PIDConstants;
-import com.pathplanner.lib.config.RobotConfig;
-import com.pathplanner.lib.controllers.PPHolonomicDriveController;
-import com.pathplanner.lib.pathfinding.Pathfinding;
-import com.pathplanner.lib.util.PathPlannerLogging;
+import choreo.trajectory.SwerveSample;
 
 import org.wpilib.hardware.hal.HAL;
+import org.wpilib.math.controller.PIDController;
 import org.wpilib.math.linalg.Matrix;
 import org.wpilib.math.estimator.SwerveDrivePoseEstimator;
 import org.wpilib.math.geometry.Pose2d;
@@ -31,38 +26,31 @@ import org.wpilib.math.kinematics.SwerveModulePosition;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.math.numbers.N1;
 import org.wpilib.math.numbers.N3;
-import org.wpilib.math.system.DCMotor;
 import org.wpilib.util.Alert;
 
-import org.wpilib.driverstation.MatchState;
 import org.wpilib.driverstation.RobotState;
-import org.wpilib.driverstation.Alliance;
-import org.wpilib.driverstation.MatchType;
-import org.wpilib.driverstation.DriverStationErrors;
-import org.wpilib.driverstation.MatchState;
-import org.wpilib.driverstation.RobotState;
-import org.wpilib.driverstation.Alliance;
 import org.wpilib.smartdashboard.Field2d;
-
 import org.wpilib.telemetry.Telemetry;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.SubsystemBase;
 import org.wpilib.command2.sysid.SysIdRoutine;
+
 import frc.robot.Constants;
 import frc.robot.Constants.Mode;
 import frc.robot.generated.TunerConstants;
-import frc.robot.util.LocalADStarAK;
+
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+
 import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
-
 public class Drive extends SubsystemBase {
-  // TunerConstants doesn't include these constants, so they are declared locally
   private final Field2d m_field = new Field2d();
+
   static final double ODOMETRY_FREQUENCY =
-    TunerConstants.kCANBus.isNetworkFD() ? 250.0 : 100.0;
+      TunerConstants.kCANBus.isNetworkFD() ? 250.0 : 100.0;
+
   public static final double DRIVE_BASE_RADIUS =
       Math.max(
           Math.max(
@@ -72,43 +60,33 @@ public class Drive extends SubsystemBase {
               Math.hypot(TunerConstants.BackLeft.LocationX, TunerConstants.BackLeft.LocationY),
               Math.hypot(TunerConstants.BackRight.LocationX, TunerConstants.BackRight.LocationY)));
 
-  // PathPlanner config constants
-  private static final double ROBOT_MASS_KG = 54;
-  private static final double ROBOT_MOI = 6.883;
-  private static final double WHEEL_COF = 1.2;
-
-  //fix this
-  private static final RobotConfig PP_CONFIG =
-      new RobotConfig(
-          ROBOT_MASS_KG,
-          ROBOT_MOI,
-          new ModuleConfig(
-              TunerConstants.FrontLeft.WheelRadius,
-              TunerConstants.kSpeedAt12Volts.in(MetersPerSecond),
-              WHEEL_COF,
-              DCMotor.getKrakenX60Foc(1)
-                  .withReduction(TunerConstants.FrontLeft.DriveMotorGearRatio),
-              TunerConstants.FrontLeft.SlipCurrent,
-              1),
-          getModuleTranslations());
-
   static final Lock odometryLock = new ReentrantLock();
+
   private final GyroIO gyroIO;
   private final GyroIOInputsAutoLogged gyroInputs = new GyroIOInputsAutoLogged();
   private final Module[] modules = new Module[4]; // FL, FR, BL, BR
   private final SysIdRoutine sysId;
- private final Alert gyroDisconnectedAlert =
-    new Alert("Gyro", "Disconnected gyro, using kinematics as fallback.", Alert.Level.HIGH);
 
-  private SwerveDriveKinematics kinematics = new SwerveDriveKinematics(getModuleTranslations());
+  private final Alert gyroDisconnectedAlert =
+      new Alert("Gyro", "Disconnected gyro, using kinematics as fallback.", Alert.Level.HIGH);
+
+  private final SwerveDriveKinematics kinematics =
+      new SwerveDriveKinematics(getModuleTranslations());
+
+  private final PIDController xController = new PIDController(50.0, 0.0, 0.0);
+  private final PIDController yController = new PIDController(50.0, 0.0, 0.0);
+  private final PIDController headingController = new PIDController(20.0, 0.0, 0.0);
+
   private Rotation2d rawGyroRotation = Rotation2d.ZERO;
-  private SwerveModulePosition[] lastModulePositions = // For delta tracking
+
+  private SwerveModulePosition[] lastModulePositions =
       new SwerveModulePosition[] {
         new SwerveModulePosition(),
         new SwerveModulePosition(),
         new SwerveModulePosition(),
         new SwerveModulePosition()
       };
+
   private SwerveDrivePoseEstimator poseEstimator =
       new SwerveDrivePoseEstimator(kinematics, rawGyroRotation, lastModulePositions, Pose2d.ZERO);
 
@@ -124,40 +102,14 @@ public class Drive extends SubsystemBase {
     modules[2] = new Module(blModuleIO, 2, TunerConstants.BackLeft);
     modules[3] = new Module(brModuleIO, 3, TunerConstants.BackRight);
 
-    // Usage reporting for swerve template
-   HAL.reportUsage("RobotDrive", "SwerveAdvantageKit");
+    HAL.reportUsage("RobotDrive", "SwerveAdvantageKit");
 
-    // Start odometry thread
     PhoenixOdometryThread.getInstance().start();
 
-    // Configure AutoBuilder for PathPlanner
+    // Choreo controller setup. Choreo supplies the desired trajectory sample;
+    // these PID controllers add feedback based on the robot's current pose.
+    headingController.enableContinuousInput(-Math.PI, Math.PI);
 
-    //fix this once pathplanner fixed
-    AutoBuilder.configure(
-         this::getPose,
-         this::setPose,
-        this::getChassisVelocities,
-        this::runVelocity,
-        new PPHolonomicDriveController(
-            new PIDConstants(50, 0.0, 0.0), new PIDConstants(20.0, 0.0, 0.0)),
-        PP_CONFIG,
-        () -> MatchState.getAlliance().orElse(Alliance.BLUE) == Alliance.RED,
-        this);
-    Pathfinding.setPathfinder(new LocalADStarAK());
-
-    //this already commetned below so i dont think needing uncomment
-
-    //PathPlannerLogging.setLogActivePathCallback(
-      //  (activePath) -> {
-      //    Logger.recordOutput(
-       //       "Odometry/Trajectory", activePath.toArray(new Pose2d[activePath.size()]));
-       // });
-    //PathPlannerLogging.setLogTargetPoseCallback(
-      //  (targetPose) -> {
-        //  Logger.recordOutput("Odometry/TrajectorySetpoint", targetPose);
-       // });
-
-    // Configure SysId
     sysId =
         new SysIdRoutine(
             new SysIdRoutine.Config(
@@ -169,107 +121,102 @@ public class Drive extends SubsystemBase {
                 (voltage) -> runCharacterization(voltage.in(Volts)), null, this));
   }
 
+  /**
+   * Follows one Choreo swerve trajectory sample.
+   *
+   * Choreo's vx and vy are field-relative. Convert the commanded field-relative
+   * speeds into robot-relative speeds before sending them to the swerve kinematics.
+   */
+  public void followTrajectory(SwerveSample sample) {
+    Pose2d currentPose = getPose();
+
+    if (sample.t <= 0.02) {
+      xController.reset();
+      yController.reset();
+      headingController.reset();
+    }
+
+    double fieldVx = sample.vx + xController.calculate(currentPose.getX(), sample.x);
+    double fieldVy = sample.vy + yController.calculate(currentPose.getY(), sample.y);
+    double omega =
+        sample.omega
+            + headingController.calculate(
+                currentPose.getRotation().getRadians(), sample.heading);
+
+    double heading = currentPose.getRotation().getRadians();
+    double cos = Math.cos(heading);
+    double sin = Math.sin(heading);
+
+    double robotVx = fieldVx * cos + fieldVy * sin;
+    double robotVy = -fieldVx * sin + fieldVy * cos;
+
+    runVelocity(new ChassisVelocities(robotVx, robotVy, omega));
+  }
+
   @Override
   public void periodic() {
-    odometryLock.lock(); // Prevents odometry updates while reading data
-    gyroIO.updateInputs(gyroInputs);
-    Logger.processInputs("Drive/Gyro", gyroInputs);
-    for (var module : modules) {
-      module.periodic();
+    odometryLock.lock();
+    try {
+      gyroIO.updateInputs(gyroInputs);
+      Logger.processInputs("Drive/Gyro", gyroInputs);
+      for (var module : modules) {
+        module.periodic();
+      }
+    } finally {
+      odometryLock.unlock();
     }
-    odometryLock.unlock();
 
-    // Stop moving when disabled
     if (RobotState.isDisabled()) {
       for (var module : modules) {
         module.stop();
       }
     }
 
-    // Log empty setpoint states when disabled
-    if (RobotState.isDisabled()) {
-      // Logger.recordOutput("SwerveStates/Setpoints", new SwerveModuleState[] {});
-      // Logger.recordOutput("SwerveStates/SetpointsOptimized", new SwerveModuleState[] {});
-    }
-
-    // Update odometry
-    double[] sampleTimestamps =
-        modules[0].getOdometryTimestamps(); // All signals are sampled together
+    double[] sampleTimestamps = modules[0].getOdometryTimestamps();
     int sampleCount = sampleTimestamps.length;
+
     for (int i = 0; i < sampleCount; i++) {
-      // Read wheel positions and deltas from each module
       SwerveModulePosition[] modulePositions = new SwerveModulePosition[4];
       SwerveModulePosition[] moduleDeltas = new SwerveModulePosition[4];
+
       for (int moduleIndex = 0; moduleIndex < 4; moduleIndex++) {
         modulePositions[moduleIndex] = modules[moduleIndex].getOdometryPositions()[i];
         moduleDeltas[moduleIndex] =
             new SwerveModulePosition(
-                modulePositions[moduleIndex].distance
-                    - lastModulePositions[moduleIndex].distance,
+                modulePositions[moduleIndex].distance - lastModulePositions[moduleIndex].distance,
                 modulePositions[moduleIndex].angle);
         lastModulePositions[moduleIndex] = modulePositions[moduleIndex];
       }
 
-      // Update gyro angle
       if (gyroInputs.connected) {
-        // Use the real gyro angle
         rawGyroRotation = gyroInputs.odometryYawPositions[i];
       } else {
-        // Use the angle delta from the kinematics and module deltas
         Twist2d twist = kinematics.toTwist2d(moduleDeltas);
         rawGyroRotation = rawGyroRotation.plus(new Rotation2d(twist.dtheta));
       }
 
-      // Apply update
       poseEstimator.updateWithTime(sampleTimestamps[i], rawGyroRotation, modulePositions);
     }
 
-    // Update gyro alert
     gyroDisconnectedAlert.set(!gyroInputs.connected && Constants.currentMode != Mode.SIM);
 
-   // System.out.println("PITCH:" + gyroInputs.pitchPosition);
-    //System.out.println("ROLL:" + gyroInputs.rollPosition);
-     // Existing periodic code
-
-    // Record outputs that would otherwise be auto-logged so they appear in AdvantageScope
-    // Logger.recordOutput("SwerveStates/Measured", getModuleStates());
-    // Logger.recordOutput("SwerveChassisVelocities/Measured", getChassisVelocities());
-    // Logger.recordOutput("Odometry/Robot", getPose());
-
-     m_field.setRobotPose(getPose());
-      Telemetry.log("Field", m_field);
+    m_field.setRobotPose(getPose());
+    Telemetry.log("Field", m_field);
   }
 
-
-   private static Pose2d flipFrame(Pose2d p) {
-    return new Pose2d(
-        8.27 - p.getX(), 4.035 - p.getY(), p.getRotation().plus(new Rotation2d(Math.PI)));
-  }
-
-  /**
-   * Runs the drive at the desired velocity.
-   *
-   * @param speeds Speeds in meters/sec
-   */
-
-  
+  /** Runs the drive at the desired robot-relative velocity. */
   public void runVelocity(ChassisVelocities speeds) {
-    // Calculate module setpoints
     ChassisVelocities discreteSpeeds = speeds.discretize(0.02);
-    SwerveModuleVelocity[] setpointStates = kinematics.toSwerveModuleVelocities(discreteSpeeds);
-   setpointStates = SwerveDriveKinematics.desaturateWheelVelocities(setpointStates, TunerConstants.kSpeedAt12Volts);
+    SwerveModuleVelocity[] setpointStates =
+        kinematics.toSwerveModuleVelocities(discreteSpeeds);
 
-    // Log unoptimized setpoints and setpoint speeds
-    //Logger.recordOutput("SwerveStates/Setpoints", setpointStates);
-    //Logger.recordOutput("SwerveChassisVelocities/Setpoints", discreteSpeeds);
+    setpointStates =
+        SwerveDriveKinematics.desaturateWheelVelocities(
+            setpointStates, TunerConstants.kSpeedAt12Volts);
 
-    // Send setpoints to modules
     for (int i = 0; i < 4; i++) {
       modules[i].runSetpoint(setpointStates[i]);
     }
-
-    // Log optimized setpoints (runSetpoint mutates each state)
-    //Logger.recordOutput("SwerveStates/SetpointsOptimized", setpointStates);
   }
 
   /** Runs the drive in a straight line with the specified drive output. */
@@ -284,18 +231,15 @@ public class Drive extends SubsystemBase {
     runVelocity(new ChassisVelocities());
   }
 
-  /**
-   * Stops the drive and turns the modules to an X arrangement to resist movement. The modules will
-   * return to their normal orientations the next time a nonzero velocity is requested.
-   */
+  /** Stops the drive and turns the modules to an X arrangement to resist movement. */
   public void stopWithX() {
-  Rotation2d[] headings = new Rotation2d[4];
-  for (int i = 0; i < 4; i++) {
-    headings[i] = getModuleTranslations()[i].getAngle().orElse(Rotation2d.ZERO);
+    Rotation2d[] headings = new Rotation2d[4];
+    for (int i = 0; i < 4; i++) {
+      headings[i] = getModuleTranslations()[i].getAngle().orElse(Rotation2d.ZERO);
+    }
+    kinematics.resetHeadings(headings);
+    stop();
   }
-  kinematics.resetHeadings(headings);
-  stop();
-}
 
   /** Returns a command to run a quasistatic test in the specified direction. */
   public Command sysIdQuasistatic(SysIdRoutine.Direction direction) {
@@ -309,7 +253,7 @@ public class Drive extends SubsystemBase {
     return run(() -> runCharacterization(0.0)).withTimeout(1.0).andThen(sysId.dynamic(direction));
   }
 
-  /** Returns the module states (turn angles and drive velocities) for all of the modules. */
+  /** Returns the module states (turn angles and drive velocities) for all modules. */
   @AutoLogOutput(key = "SwerveStates/Measured")
   private SwerveModuleVelocity[] getModuleStates() {
     SwerveModuleVelocity[] states = new SwerveModuleVelocity[4];
@@ -319,7 +263,7 @@ public class Drive extends SubsystemBase {
     return states;
   }
 
-  /** Returns the module positions (turn angles and drive positions) for all of the modules. */
+  /** Returns the module positions for all modules. */
   private SwerveModulePosition[] getModulePositions() {
     SwerveModulePosition[] states = new SwerveModulePosition[4];
     for (int i = 0; i < 4; i++) {
@@ -328,13 +272,13 @@ public class Drive extends SubsystemBase {
     return states;
   }
 
-  /** Returns the measured chassis speeds of the robot. */
+  /** Returns the measured chassis velocities of the robot. */
   @AutoLogOutput(key = "SwerveChassisVelocities/Measured")
   private ChassisVelocities getChassisVelocities() {
     return kinematics.toChassisVelocities(getModuleStates());
   }
 
-  /** Returns the position of each module in radians. */
+  /** Returns the wheel positions used for wheel-radius characterization. */
   public double[] getWheelRadiusCharacterizationPositions() {
     double[] values = new double[4];
     for (int i = 0; i < 4; i++) {
@@ -343,7 +287,7 @@ public class Drive extends SubsystemBase {
     return values;
   }
 
-  /** Returns the average velocity of the modules in rotations/sec (Phoenix native units). */
+  /** Returns the average module velocity for feedforward characterization. */
   public double getFFCharacterizationVelocity() {
     double output = 0.0;
     for (int i = 0; i < 4; i++) {
@@ -373,19 +317,16 @@ public class Drive extends SubsystemBase {
       Pose2d visionRobotPoseMeters,
       double timestampSeconds,
       Matrix<N3, N1> visionMeasurementStdDevs) {
-  // Log incoming vision measurement for debugging end-to-end delivery
-  //Logger.recordOutput("Drive/Vision/ReceivedPose", visionRobotPoseMeters);
-  //Logger.recordOutput("Drive/Vision/ReceivedTimestamp", timestampSeconds);
-  poseEstimator.addVisionMeasurement(
-    visionRobotPoseMeters, timestampSeconds, visionMeasurementStdDevs);
+    poseEstimator.addVisionMeasurement(
+        visionRobotPoseMeters, timestampSeconds, visionMeasurementStdDevs);
   }
 
-  /** Returns the maximum linear speed in meters per sec. */
+  /** Returns the maximum linear speed in meters per second. */
   public double getMaxLinearSpeedMetersPerSec() {
     return TunerConstants.kSpeedAt12Volts.in(MetersPerSecond);
   }
 
-  /** Returns the maximum angular speed in radians per sec. */
+  /** Returns the maximum angular speed in radians per second. */
   public double getMaxAngularSpeedRadPerSec() {
     return getMaxLinearSpeedMetersPerSec() / DRIVE_BASE_RADIUS;
   }
