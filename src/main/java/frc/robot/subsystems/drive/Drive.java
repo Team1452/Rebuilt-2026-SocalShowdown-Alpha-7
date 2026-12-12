@@ -32,6 +32,10 @@ import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.math.numbers.N1;
 import org.wpilib.math.numbers.N3;
 import org.wpilib.math.system.DCMotor;
+import org.wpilib.networktables.DoubleArrayPublisher;
+import org.wpilib.networktables.NetworkTable;
+import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.networktables.StringPublisher;
 import org.wpilib.util.Alert;
 
 import org.wpilib.driverstation.MatchState;
@@ -39,12 +43,7 @@ import org.wpilib.driverstation.RobotState;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchType;
 import org.wpilib.driverstation.DriverStationErrors;
-import org.wpilib.driverstation.MatchState;
-import org.wpilib.driverstation.RobotState;
-import org.wpilib.driverstation.Alliance;
-import org.wpilib.smartdashboard.Field2d;
 
-import org.wpilib.telemetry.Telemetry;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.SubsystemBase;
 import org.wpilib.command2.sysid.SysIdRoutine;
@@ -60,7 +59,17 @@ import org.littletonrobotics.junction.Logger;
 
 public class Drive extends SubsystemBase {
   // TunerConstants doesn't include these constants, so they are declared locally
-  private final Field2d m_field = new Field2d();
+  // Field display for Elastic: hand-built Field2d table (shows under /Field).
+  // Elastic's field widget reads a table with .type = "Field2d" and Robot = [x, y, degrees].
+  // Why not Field2d + Telemetry.log("Field", ...)? On WPILib 2027.0.0-alpha-7 with Elastic
+  // alpha10 (Dec 2026), that version stayed frozen at (0,0) while this one updated.
+  // Re-test after future WPILib/Elastic updates before switching back.
+  private final NetworkTable fieldTable =
+      NetworkTableInstance.getDefault().getTable("Field");
+  private final StringPublisher fieldTypePub =
+      fieldTable.getStringTopic(".type").publish();
+  private final DoubleArrayPublisher robotPosePub =
+      fieldTable.getDoubleArrayTopic("Robot").publish();
   static final double ODOMETRY_FREQUENCY =
     TunerConstants.kCANBus.isNetworkFD() ? 250.0 : 100.0;
   public static final double DRIVE_BASE_RADIUS =
@@ -236,8 +245,12 @@ public class Drive extends SubsystemBase {
     // Logger.recordOutput("SwerveChassisVelocities/Measured", getChassisVelocities());
     // Logger.recordOutput("Odometry/Robot", getPose());
 
-     m_field.setRobotPose(getPose());
-      Telemetry.log("Field", m_field);
+    // Publish robot pose to the Elastic field widget
+    Pose2d pose = getPose();
+    fieldTypePub.set("Field2d");
+    robotPosePub.set(new double[] {
+        pose.getX(), pose.getY(), pose.getRotation().getDegrees()
+    });
   }
 
 
