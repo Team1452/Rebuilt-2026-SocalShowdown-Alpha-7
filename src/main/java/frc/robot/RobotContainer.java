@@ -66,11 +66,11 @@ import org.littletonrobotics.junction.networktables.LoggedNetworkChooser;
 public class RobotContainer {
   // Subsystems
   private final Drive drive;
-  private final Vision vision;
-  private final Intake intake = new Intake();
-  private final Shooter shooter = new Shooter();
-  private final Indexer indexer = new Indexer();
-  private final Hood hood = new Hood();
+//   private final Vision vision;
+//   private final Intake intake = new Intake();
+//   private final Shooter shooter = new Shooter();
+//   private final Indexer indexer = new Indexer();
+//   private final Hood hood = new Hood();
 
 
   // Controller
@@ -94,12 +94,12 @@ public class RobotContainer {
                 new ModuleIOTalonFX(TunerConstants.BackLeft),
                 new ModuleIOTalonFX(TunerConstants.BackRight));
 
-        vision =
-            new Vision(
-                drive::addVisionMeasurement,
-                new VisionIOLimelight(VisionConstants.camera0Name, drive::getRotation),
-                new VisionIOLimelight(VisionConstants.camera1Name, drive::getRotation)
-                );
+        // vision =
+        //     new Vision(
+        //         drive::addVisionMeasurement,
+        //         new VisionIOLimelight(VisionConstants.camera0Name, drive::getRotation),
+        //         new VisionIOLimelight(VisionConstants.camera1Name, drive::getRotation)
+        //         );
 
         // The ModuleIOTalonFXS implementation provides an example implementation for
         // TalonFXS controller connected to a CANdi with a PWM encoder. The implementations
@@ -128,10 +128,10 @@ public class RobotContainer {
                 new ModuleIOSim(TunerConstants.BackLeft),
                 new ModuleIOSim(TunerConstants.BackRight));
 
-        vision =
-            new Vision(
-                drive::addVisionMeasurement,
-                new VisionIOPhotonVisionSim(VisionConstants.camera0Name, VisionConstants.robotToCamera0, drive::getPose));
+        // vision =
+        //     new Vision(
+        //         drive::addVisionMeasurement,
+        //         new VisionIOPhotonVisionSim(VisionConstants.camera0Name, VisionConstants.robotToCamera0, drive::getPose));
                 //new VisionIOPhotonVisionSim(VisionConstants.camera1Name, VisionConstants.robotToCamera1, drive::getPose));
 
         break;
@@ -146,28 +146,28 @@ public class RobotContainer {
                 new ModuleIO() {},
                 new ModuleIO() {});
 
-        vision = new Vision(drive::addVisionMeasurement, new VisionIO() {}, new VisionIO() {}, new VisionIO() {}, new VisionIO() {});
+        // vision = new Vision(drive::addVisionMeasurement, new VisionIO() {}, new VisionIO() {}, new VisionIO() {}, new VisionIO() {});
 
         break;
     }
   
-    NamedCommands.registerCommand("AutoLock", DriveCommands.centerOnHopperCommand(drive, () -> 0.0, () -> 0.0));
+    // NamedCommands.registerCommand("AutoLock", DriveCommands.centerOnHopperCommand(drive, () -> 0.0, () -> 0.0));
 
-    NamedCommands.registerCommand("Shoot", MultiCommands.autoShootCommand(indexer, shooter, drive, hood, 4));
+    // NamedCommands.registerCommand("Shoot", MultiCommands.autoShootCommand(indexer, shooter, drive, hood, 4));
 
-    NamedCommands.registerCommand("Shoot7s", MultiCommands.autoShootCommand(indexer, shooter, drive, hood, 6));
+    // NamedCommands.registerCommand("Shoot7s", MultiCommands.autoShootCommand(indexer, shooter, drive, hood, 6));
 
 
-    NamedCommands.registerCommand("zeroposition", intake.homeRotatorCommand());
-    NamedCommands.registerCommand("ShootingAnywhere", shooter.interpolatedShootingCommand(drive).until(shooter.isAtSpeed(2)));
+    // NamedCommands.registerCommand("zeroposition", intake.homeRotatorCommand());
+    // NamedCommands.registerCommand("ShootingAnywhere", shooter.interpolatedShootingCommand(drive).until(shooter.isAtSpeed(2)));
 
-    NamedCommands.registerCommand("IntakeDeploy", MultiCommands.autoIntakeCommand(intake, 5));
+    // NamedCommands.registerCommand("IntakeDeploy", MultiCommands.autoIntakeCommand(intake, 5));
 
-    NamedCommands.registerCommand("IntakeRetract", intake.retractIntake());
+    // NamedCommands.registerCommand("IntakeRetract", intake.retractIntake());
 
-    NamedCommands.registerCommand("Jiggle", intake.JIGGLE());
+    // NamedCommands.registerCommand("Jiggle", intake.JIGGLE());
 
-    NamedCommands.registerCommand("TrenchMode", Commands.sequence(MultiCommands.goingUnder(intake, hood), Commands.waitSeconds(1)));
+    // NamedCommands.registerCommand("TrenchMode", Commands.sequence(MultiCommands.goingUnder(intake, hood), Commands.waitSeconds(1)));
 
     // Set up auto routines
  autoChooser = new LoggedNetworkChooser<>("Auto Choices", AutoBuilder.buildAutoChooser());
@@ -263,85 +263,87 @@ public class RobotContainer {
 
     
     // shooter power control
-    //fightBox.button(1).onTrue(shooter.incrementPowerCommand(40));
-    povRight.onTrue(shooter.incrementPowerCommand(1));
-    povLeft.onTrue(shooter.incrementPowerCommand(-1));
+//     //fightBox.button(1).onTrue(shooter.incrementPowerCommand(40));
+//     povRight.onTrue(shooter.incrementPowerCommand(1));
+//     povLeft.onTrue(shooter.incrementPowerCommand(-1));
 
-    // rotate intake in
-    rightBumper.onTrue(Commands.sequence(intake.setSuckerCommand(0), intake.setRotatorCommand(0.3))).onFalse(intake.setRotatorCommand(0));
+//     // rotate intake in
+//     rightBumper.onTrue(Commands.sequence(intake.setSuckerCommand(0), intake.setRotatorCommand(0.3))).onFalse(intake.setRotatorCommand(0));
 
-    // rotate intake out
-    leftBumper.onTrue(Commands.sequence(intake.setSuckerCommand(0), intake.setRotatorCommand(-0.3))).onFalse(intake.setRotatorCommand(0));
+//     // rotate intake out
+//     leftBumper.onTrue(Commands.sequence(intake.setSuckerCommand(0), intake.setRotatorCommand(-0.3))).onFalse(intake.setRotatorCommand(0));
 
-    // suck in
-     //aButton.onTrue(intake.setSuckerCommand(0.8)).onFalse(intake.setSuckerCommand(0));
+//     // suck in
+//      //aButton.onTrue(intake.setSuckerCommand(0.8)).onFalse(intake.setSuckerCommand(0));
      
-    aButton.whileTrue(
-        Commands.parallel(
-             shooter.interpolatedShootingCommand(drive), 
-            hood.autoHood(drive),
-            intake.JIGGLE()
-            ));
+//     aButton.whileTrue(
+//         Commands.parallel(
+//              shooter.interpolatedShootingCommand(drive), 
+//             hood.autoHood(drive),
+//             intake.JIGGLE()
+//             ));
 
 
-    fightBox.button(6).onTrue(intake.setSuckerCommand(-0.4)).onFalse(intake.setSuckerCommand(0));
-   yButton.onTrue(intake.homeRotatorCommand());
+//     fightBox.button(6).onTrue(intake.setSuckerCommand(-0.4)).onFalse(intake.setSuckerCommand(0));
+//    yButton.onTrue(intake.homeRotatorCommand());
 
-    // zeroing
-    fightBox
-        .button(9)
-        .onTrue(intake.setRotatorPosition(70));
-    fightBox
-        .button(10)
-        .onTrue(intake.zeroCommand());
+//     // zeroing
+//     fightBox
+//         .button(9)
+//         .onTrue(intake.setRotatorPosition(70));
+//     fightBox
+//         .button(10)
+//         .onTrue(intake.zeroCommand());
 
-    // spindexerr
-     rightTrigger.onTrue(indexer.activatePorknado(-0.4, 0.7)).onFalse(indexer.activatePorknado(0, 0));
+//     // spindexerr
+//      rightTrigger.onTrue(indexer.activatePorknado(-0.4, 0.7)).onFalse(indexer.activatePorknado(0, 0));
 
-    // lock on hopper
-    leftTrigger.whileTrue(
-        Commands.parallel(
-            shooter.interpolatedShootingCommand(drive), 
-            hood.autoHood(drive),
-            DriveCommands.centerOnHopperCommand(drive, () -> -controller.getLeftY(), () -> -controller.getLeftX()),
-            intake.JIGGLE()
-            ));
+//     // lock on hopper
+//     leftTrigger.whileTrue(
+//         Commands.parallel(
+//             shooter.interpolatedShootingCommand(drive), 
+//             hood.autoHood(drive),
+//             DriveCommands.centerOnHopperCommand(drive, () -> -controller.getLeftY(), () -> -controller.getLeftX()),
+//             intake.JIGGLE()
+//             ));
 
-    //povUp.whileTrue(DriveCommands.centerOnHopperCommand(drive, () -> -controller.getLeftY(), () -> -controller.getLeftX()));
+//     //povUp.whileTrue(DriveCommands.centerOnHopperCommand(drive, () -> -controller.getLeftY(), () -> -controller.getLeftX()));
 
-    leftTrigger.whileFalse(shooter.IBegTheeStop());
+//     leftTrigger.whileFalse(shooter.IBegTheeStop());
 
-    // intake stuff that Jiggles
-    fightBox.button(4).whileTrue(intake.JIGGLE());
-    fightBox.button(6).whileTrue(intake.JIGGLEHARD());
-     //
-    fightBox.button(1).onTrue(Commands.sequence(intake.setSuckerCommand(0), intake.setRotatorCommand(0.3))).onFalse(intake.setRotatorCommand(0));
-    fightBox.button(2).onTrue(Commands.sequence(intake.setSuckerCommand(0), intake.setRotatorCommand(-0.3))).onFalse(intake.setRotatorCommand(0));
+//     // intake stuff that Jiggles
+//     fightBox.button(4).whileTrue(intake.JIGGLE());
+//     fightBox.button(6).whileTrue(intake.JIGGLEHARD());
+//      //
+//     fightBox.button(1).onTrue(Commands.sequence(intake.setSuckerCommand(0), intake.setRotatorCommand(0.3))).onFalse(intake.setRotatorCommand(0));
+//     fightBox.button(2).onTrue(Commands.sequence(intake.setSuckerCommand(0), intake.setRotatorCommand(-0.3))).onFalse(intake.setRotatorCommand(0));
 
 
-//revert this for vomit
+// //revert this for vomit
 
-      //makes shooter go backwords
-    //leftBumper.whileTrue(shooter.setRampPowerCommand(-30));
-    // makes intakego backwards
-    //rightBumper.whileTrue(intake.setSuckerCommand(-0.5)); 
+//       //makes shooter go backwords
+//     //leftBumper.whileTrue(shooter.setRampPowerCommand(-30));
+//     // makes intakego backwards
+//     //rightBumper.whileTrue(intake.setSuckerCommand(-0.5)); 
      
 
-    //deploys and retracts intake
-    xButton.onTrue(intake.deployIntake());
-    bButton.onTrue(intake.retractIntake());
+//     //deploys and retracts intake
+//     xButton.onTrue(intake.deployIntake());
+//     bButton.onTrue(intake.retractIntake());
     
-    povUp.whileTrue(Commands.parallel(shooter.interpolatedPassingCommand(drive), hood.autoHood(drive)));
-    povUp.onFalse(shooter.IBegTheeStop());
+//     povUp.whileTrue(Commands.parallel(shooter.interpolatedPassingCommand(drive), hood.autoHood(drive)));
+//     povUp.onFalse(shooter.IBegTheeStop());
 
-    // hood stuff
-    //povUp.onTrue(hood.up()).onFalse(hood.neutralCommand());
-    //povDown.onTrue(hood.down()).onFalse(hood.neutralCommand());
+//     // hood stuff
+//     //povUp.onTrue(hood.up()).onFalse(hood.neutralCommand());
+//     //povDown.onTrue(hood.down()).onFalse(hood.neutralCommand());
 
-    // trench mode
-    //fightBox.button(4).onTrue(shooter.IBegTheeStop());
-    fightBox.button(3).onTrue(MultiCommands.goingUnder(intake, hood));
+//     // trench mode
+//     //fightBox.button(4).onTrue(shooter.IBegTheeStop());
+//     fightBox.button(3).onTrue(MultiCommands.goingUnder(intake, hood));
 
+
+//already commented beforehand
     //fightBox.button(1).onTrue(DriveCommands.trenchRunnerLeft(drive));
     //fightBox.button(2).onTrue(DriveCommands.trenchRunnerRight(drive));
 
@@ -358,7 +360,8 @@ public class RobotContainer {
    * @return the command to run in autonomous
    */
   public Command getAutonomousCommand() {
- return Commands.sequence(autoChooser.getSelected(), MultiCommands.stopping(shooter, indexer, intake));
+ //return Commands.sequence(autoChooser.getSelected(), MultiCommands.stopping(shooter, indexer, intake));
+  return Commands.sequence(autoChooser.getSelected());
   }
 
 }
