@@ -89,8 +89,9 @@ public class RobotContainer {
     autoChooser = new LoggedNetworkChooser<>("Auto Choices");
 
     // This name must match a Choreo trajectory deployed in src/main/deploy/choreo.
-    autoChooser.addDefault("citrus left", autoFactory.trajectoryCmd("citrus left"));
+    autoChooser.addDefault("citrus left", autoFactory.trajectoryCmd("citrusleft"));
 
+    autoChooser.addDefault("testpath", autoFactory.trajectoryCmd("hello"));
     // Set up SysId routines
     autoChooser.add(
         "Drive Wheel Radius Characterization",
